@@ -3,6 +3,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 const INTERVAL_MS = 12 * 60 * 60 * 1000;
+const ROTATION_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const RETRY_MS = 60 * 60 * 1000;
 const POLL_MS = 30 * 1000;
 const DRAIN_VERSION = 1;
@@ -27,8 +28,11 @@ function readSettings(filename) {
   const settings = JSON.parse(fs.readFileSync(filename, 'utf8'));
   if (!Array.isArray(settings.historical_years)
       || settings.historical_years.some(year => !Number.isInteger(year) || year < 1900 || year > 2100)
-      || (settings.historical_repeat !== undefined && typeof settings.historical_repeat !== 'boolean')) {
-    throw new Error('Expected historical_years: [year, ...] and optional historical_repeat: true/false');
+      || (settings.historical_repeat !== undefined && typeof settings.historical_repeat !== 'boolean')
+      || (settings.rotation_start_year !== undefined
+        && (!Number.isInteger(settings.rotation_start_year) || settings.rotation_start_year < 1900
+          || settings.rotation_start_year > 2100 || settings.historical_years.length))) {
+    throw new Error('Expected historical_years: [year, ...], optional historical_repeat: true/false, and rotation_start_year only with an empty historical list');
   }
   return settings;
 }
@@ -40,6 +44,15 @@ function plan(lane, state, settings, now, timezone) {
       return { year: currentYear };
     }
     return null;
+  }
+  if (settings.rotation_start_year !== undefined) {
+    const first = settings.rotation_start_year;
+    if (first > currentYear) return null;
+    const rotation = state.rotation || {};
+    if (!rotation.running && rotation.next_run && Date.parse(rotation.next_run) > +now) return null;
+    if (rotation.running || rotation.retry_year) return { year: rotation.retry_year || rotation.year, rotation: true };
+    const next = rotation.year >= first && rotation.year < currentYear ? rotation.year + 1 : first;
+    return { year: next, rotation: true };
   }
   const years = [...new Set(settings.historical_years)].filter(year => year < currentYear);
   if (!years.length) return null;
@@ -65,6 +78,7 @@ async function tick(lane, state, settings, { now, run, save, timezone }) {
   if (job.newCycle) state.jobs = {};
   const record = { year: job.year, running: true, started_at: started.toISOString() };
   if (lane === 'current') Object.assign(state, record);
+  else if (job.rotation) state.rotation = record;
   else (state.jobs ||= {})[job.year] = record;
   save(state);
   let result;
@@ -81,6 +95,10 @@ async function tick(lane, state, settings, { now, run, save, timezone }) {
     // A busy year lock gets retried soon; normal runs keep start-to-start cadence.
     record.next_run = new Date(result.code === 75 ? +now() + POLL_MS : +started + INTERVAL_MS).toISOString();
     Object.assign(state, record);
+  } else if (job.rotation) {
+    record.next_run = new Date(result.code === 75 ? +now() + POLL_MS : +started + ROTATION_INTERVAL_MS).toISOString();
+    if (result.code === 75) record.retry_year = job.year;
+    state.rotation = record;
   } else {
     record.retry_at = new Date(+now() + (result.code === 75 ? POLL_MS : RETRY_MS)).toISOString();
   }
@@ -135,7 +153,7 @@ async function main() {
   };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
-  console.log(`[yearly-scheduler] lane=${lane} interval_hours=12 timezone=${timezone}`);
+  console.log(`[yearly-scheduler] lane=${lane} timezone=${timezone}`);
   while (!stopping) {
     try {
       if (paused(root, lane)) {
@@ -146,6 +164,9 @@ async function main() {
         continue;
       }
       const settings = lane === 'current' ? {} : readSettings(process.env.YEARLY_JOBS_FILE || '/app/job-config/jobs.json');
+      if (lane === 'historical' && settings.rotation_start_year !== undefined && !state.rotation) {
+        console.log(`[yearly-scheduler] lane=${lane} rotation=${settings.rotation_start_year}..current interval_hours=6`);
+      }
       // On a stop, leave running=true so a restart retries the interrupted run.
       await tick(lane, state, settings, {
         now: () => new Date(), timezone,
@@ -165,5 +186,5 @@ async function main() {
   }
 }
 
-module.exports = { DRAIN_VERSION, INTERVAL_MS, calendarYear, readSettings, plan, saveState, tick, runCommand, paused };
+module.exports = { DRAIN_VERSION, INTERVAL_MS, ROTATION_INTERVAL_MS, calendarYear, readSettings, plan, saveState, tick, runCommand, paused };
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });

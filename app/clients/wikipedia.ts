@@ -109,11 +109,20 @@ export async function getListItemWikiLinks(url: string): Promise<string[]> {
 }
 
 export async function isMissingArticlePage(url: string): Promise<boolean> {
-    const $ = await loadWikipediaPage(url);
-    const bodyText = $("body").text();
-    const hasNoArticleNode = $("#noarticletext").length > 0;
-    const hasNoArticleMessage = /Wikipedia does not have an article with this exact name/i.test(bodyText);
-    return hasNoArticleNode || hasNoArticleMessage;
+    const title = getPageTitleFromWikiUrl(url);
+    if (!title) {
+        throw new Error(`Cannot check missing Wikipedia article: invalid URL ${url}`);
+    }
+    const body = await fetchWikiApiJson<{
+        query?: { pages?: Array<{ pageid?: number; missing?: boolean }> };
+    }>(getWikiPageInfoApiUrl(title), title, "missing article");
+    const pages = body.query?.pages;
+    if (!pages || pages.length !== 1) {
+        throw new Error(`Cannot check missing Wikipedia article: unexpected API response for ${title}`);
+    }
+    if (pages[0].missing === true) return true;
+    if (typeof pages[0].pageid === "number") return false;
+    throw new Error(`Cannot check missing Wikipedia article: no page status for ${title}`);
 }
 
 export async function getSectionText(url: string, startHeader: string, endHeader: string): Promise<string> {

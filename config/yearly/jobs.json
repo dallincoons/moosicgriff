@@ -1,4 +1,5 @@
 {
   "historical_years": [],
-  "historical_repeat": false
+  "historical_repeat": false,
+  "rotation_start_year": 1950
 }

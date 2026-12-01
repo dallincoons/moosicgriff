@@ -1,10 +1,39 @@
 import * as cheerio from "cheerio";
 import { createServer } from "node:http";
-import { getHtml } from "app/clients/wikipedia";
+import { getHtml, isMissingArticlePage } from "app/clients/wikipedia";
 
 jest.mock("cheerio", () => ({ ...jest.requireActual("cheerio"), fromURL: jest.fn() }));
 const fromURL = cheerio.fromURL as jest.MockedFunction<typeof cheerio.fromURL>;
 const url = "https://en.wikipedia.org/w/index.php?title=Category:2007_albums&pagefrom=At+The+Foot+Of+My+Rival#mw-pages";
+
+describe("Wikipedia missing article checks", () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it.each([
+        [{query: {pages: [{title: "Legendary Love", missing: true}]}}, true],
+        [{query: {pages: [{title: "Legendary Love", pageid: 123}]}}, false],
+        [{query: {redirects: [{from: "Legendary Love", to: "Legendary Love (album)"}], pages: [{title: "Legendary Love (album)", pageid: 456}]}}, false],
+    ])("uses API page status rather than HTML 404 responses", async (body, expected) => {
+        const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue({
+            ok: true, status: 200,
+            headers: new Headers({"content-type": "application/json"}),
+            text: async () => JSON.stringify(body),
+        } as Response);
+        expect(await isMissingArticlePage("https://en.wikipedia.org/wiki/Legendary_Love")).toBe(expected);
+        expect(new URL(fetchMock.mock.calls[0][0] as string).searchParams.get("titles")).toBe("Legendary_Love");
+        expect(fromURL).not.toHaveBeenCalled();
+    });
+
+    it("does not treat an incomplete API response as a missing page", async () => {
+        jest.spyOn(globalThis, "fetch").mockResolvedValue({
+            ok: true, status: 200,
+            headers: new Headers({"content-type": "application/json"}),
+            text: async () => JSON.stringify({query: {pages: [{}]}}),
+        } as Response);
+        await expect(isMissingArticlePage("https://en.wikipedia.org/wiki/Legendary_Love"))
+            .rejects.toThrow(/no page status/);
+    });
+});
 
 describe("Wikipedia HTML fetch retries", () => {
     beforeEach(() => {

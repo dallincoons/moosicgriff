@@ -8,9 +8,11 @@ network and publish no ports.
 - `current-year` runs `yearly.albums.missing <current year> full` immediately on
   first startup, then every 12 hours measured from the previous start. The year
   is determined in America/Denver and advances automatically each January.
-- `historical-years` runs the configured older years in order, one command at a
-  time. It can run alongside `current-year`. Current/future years and duplicate
-  years are excluded from this lane.
+- `historical-years` rotates through 1950 to the current year, running one
+  `yearly.albums.missing <year> full` command every six hours, measured from
+  the previous start. After the current year, it returns to 1950. It can run
+  alongside `current-year`; the shared per-year lock prevents duplicate runs
+  of the same year at once.
 
 Each lane and each active year have filesystem locks on the shared persistent
 output volume. Runs in one lane never overlap. If a current-year command takes
@@ -19,7 +21,7 @@ coalesce into one catch-up run; they do not launch many overdue commands.
 Scheduler restarts retain the deadline; an interrupted command is retried on
 startup. CLI database writes completed before interruption remain saved.
 
-## Historical list
+## Historical rotation
 
 Edit and commit `config/yearly/jobs.json`, then deploy it to the server. This
 non-secret production configuration is tracked in Git; `docker/yearly/jobs.json`
@@ -27,12 +29,24 @@ is the initial template used if the file is missing during setup:
 
 ```json
 {
-  "historical_years": [2025, 2024, 2021, 2019],
-  "historical_repeat": false
+  "historical_years": [],
+  "historical_repeat": false,
+  "rotation_start_year": 1950
 }
 ```
 
-An empty list stays idle. By default, successful years run once and remain marked
+The first rotation run starts at 1950. State in
+`output/yearly/historical/state.json` remembers the most recent year and next
+deadline across restarts. An interrupted run or a busy year lock retries the
+same year. Other failures are logged and the next year runs at the next
+six-hour slot. If a run exceeds six hours, the next year starts once it
+finishes. New calendar years join automatically when the rotation reaches the
+end of its range. The separate current-year lane continues to refresh the
+current year every 12 hours.
+
+To use the previous one-time historical queue instead, remove
+`rotation_start_year` and populate `historical_years`. The two modes cannot be
+configured together. An empty list then stays idle. By default, successful years run once and remain marked
 complete across restarts. Add a new year to enqueue it. Set `historical_repeat` to
 `true` to keep cycling through the list after every year succeeds. Failed years
 are retried after an hour; other years can proceed in the meantime. Configuration
@@ -55,7 +69,8 @@ cat output/yearly/historical/state.json
 
 Each command's stdout and stderr are saved in a new timestamped file under
 `output/yearly/current/<year>/` or `output/yearly/historical/<year>/`. State records
-the start, finish, next run/retry, exit code, and log filename. Container logs show
+the start, finish, next run/retry, exit code, and log filename. Rotation details
+appear under the historical state's `rotation` field. Container logs show
 start/end summaries. A zero exit code reflects the existing CLI's result; it may
 still log individual Wikipedia scraping errors, so inspect command logs for those.
 
