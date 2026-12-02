@@ -55,30 +55,32 @@ test('historical years run once by default and repeating mode begins another seq
   assert.deepEqual(plan('historical', state, { ...settings, historical_repeat: true }, start, timezone), { year: 2025, newCycle: true });
 });
 
-test('six-hour rotation advances from 1950 through the current year and wraps', async t => {
-  const settings = { historical_years: [], rotation_start_year: 1950 };
+test('six-hour rotation descends from 2027 to 1950 and wraps', async t => {
+  const settings = { historical_years: [], rotation_start_year: 2027 };
   const filename = path.join(fixture(t), 'historical/state.json');
   const state = {};
   let clock = start;
-  const run = async year => { assert.equal(year, 1950); return { code: 0 }; };
-  assert.deepEqual(plan('historical', state, settings, clock, timezone), { year: 1950, rotation: true });
+  const run = async year => { assert.equal(year, 2027); return { code: 0 }; };
+  assert.deepEqual(plan('historical', state, settings, clock, timezone), { year: 2027, rotation: true });
   await tick('historical', state, settings, {
     timezone, now: () => clock, save: value => saveState(filename, value), run,
   });
   const restored = JSON.parse(fs.readFileSync(filename));
   assert.equal(Date.parse(restored.rotation.next_run), +start + ROTATION_INTERVAL_MS);
   assert.equal(plan('historical', restored, settings, date(+start + ROTATION_INTERVAL_MS - 1), timezone), null);
-  assert.deepEqual(plan('historical', restored, settings, date(+start + ROTATION_INTERVAL_MS), timezone), { year: 1951, rotation: true });
-  assert.deepEqual(plan('historical', { rotation: { year: 2026 } }, settings, start, timezone), { year: 1950, rotation: true });
-  assert.deepEqual(plan('historical', { rotation: { year: 2026 } }, settings,
-    date('2027-01-01T08:00:00Z'), timezone), { year: 2027, rotation: true });
+  assert.deepEqual(plan('historical', restored, settings, date(+start + ROTATION_INTERVAL_MS), timezone), { year: 2026, rotation: true });
+  assert.deepEqual(plan('historical', { rotation: { year: 1950, direction: 'descending', start_year: 2027 } }, settings, start, timezone), { year: 2027, rotation: true });
+  assert.deepEqual(plan('historical', { rotation: { year: 1951, direction: 'descending', start_year: 2027 } }, settings, start, timezone), { year: 1950, rotation: true });
+  assert.deepEqual(plan('historical', { rotation: { year: 2028, direction: 'descending', start_year: 2027 } }, settings,
+    date('2028-01-01T08:00:00Z'), timezone), { year: 2027, rotation: true });
+  assert.deepEqual(plan('historical', { rotation: { year: 1950, next_run: '2099-01-01T00:00:00Z' } }, settings, start, timezone), { year: 2027, rotation: true });
 });
 
 test('rotation retries interrupted or busy years, then advances after a failed command', async () => {
-  const settings = { historical_years: [], rotation_start_year: 1950 };
+  const settings = { historical_years: [], rotation_start_year: 2027 };
   assert.deepEqual(plan('historical', { rotation: { year: 1960, running: true } }, settings, start, timezone),
     { year: 1960, rotation: true });
-  const state = { rotation: { year: 1960, retry_year: 1960 } };
+  const state = { rotation: { year: 1960, retry_year: 1960, direction: 'descending', start_year: 2027 } };
   await tick('historical', state, settings, {
     timezone, now: () => start, save() {}, run: async year => { assert.equal(year, 1960); return { code: 75 }; },
   });
@@ -89,7 +91,7 @@ test('rotation retries interrupted or busy years, then advances after a failed c
   });
   assert.equal(state.rotation.retry_year, undefined);
   assert.deepEqual(plan('historical', state, settings, date(+start + 30000 + ROTATION_INTERVAL_MS), timezone),
-    { year: 1961, rotation: true });
+    { year: 1959, rotation: true });
 });
 
 test('failures let later historical years proceed while preserving a retry', async () => {

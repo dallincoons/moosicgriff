@@ -8,9 +8,10 @@ network and publish no ports.
 - `current-year` runs `yearly.albums.missing <current year> full` immediately on
   first startup, then every 12 hours measured from the previous start. The year
   is determined in America/Denver and advances automatically each January.
-- `historical-years` rotates through 1950 to the current year, running one
+- `historical-years` rotates from 2027 down to 1950, running one
   `yearly.albums.missing <year> full` command every six hours, measured from
-  the previous start. After the current year, it returns to 1950. It can run
+  the previous start. After 1950, it returns to the later of 2027 and the
+  current year. It can run
   alongside `current-year`; the shared per-year lock prevents duplicate runs
   of the same year at once.
 
@@ -31,11 +32,12 @@ is the initial template used if the file is missing during setup:
 {
   "historical_years": [],
   "historical_repeat": false,
-  "rotation_start_year": 1950
+  "rotation_start_year": 2027
 }
 ```
 
-The first rotation run starts at 1950. State in
+The first rotation run starts at 2027. Changing from the older ascending
+schedule also restarts the sequence at 2027. State in
 `output/yearly/historical/state.json` remembers the most recent year and next
 deadline across restarts. An interrupted run or a busy year lock retries the
 same year. Other failures are logged and the next year runs at the next

@@ -46,12 +46,15 @@ function plan(lane, state, settings, now, timezone) {
     return null;
   }
   if (settings.rotation_start_year !== undefined) {
-    const first = settings.rotation_start_year;
-    if (first > currentYear) return null;
+    const first = Math.max(settings.rotation_start_year, currentYear);
     const rotation = state.rotation || {};
+    if (rotation.running) return { year: rotation.year, rotation: true };
+    if (rotation.direction !== 'descending' || rotation.start_year !== settings.rotation_start_year) {
+      return { year: first, rotation: true };
+    }
     if (!rotation.running && rotation.next_run && Date.parse(rotation.next_run) > +now) return null;
-    if (rotation.running || rotation.retry_year) return { year: rotation.retry_year || rotation.year, rotation: true };
-    const next = rotation.year >= first && rotation.year < currentYear ? rotation.year + 1 : first;
+    if (rotation.retry_year) return { year: rotation.retry_year, rotation: true };
+    const next = rotation.year > 1950 && rotation.year <= first ? rotation.year - 1 : first;
     return { year: next, rotation: true };
   }
   const years = [...new Set(settings.historical_years)].filter(year => year < currentYear);
@@ -78,7 +81,7 @@ async function tick(lane, state, settings, { now, run, save, timezone }) {
   if (job.newCycle) state.jobs = {};
   const record = { year: job.year, running: true, started_at: started.toISOString() };
   if (lane === 'current') Object.assign(state, record);
-  else if (job.rotation) state.rotation = record;
+  else if (job.rotation) state.rotation = Object.assign(record, {direction: 'descending', start_year: settings.rotation_start_year});
   else (state.jobs ||= {})[job.year] = record;
   save(state);
   let result;
