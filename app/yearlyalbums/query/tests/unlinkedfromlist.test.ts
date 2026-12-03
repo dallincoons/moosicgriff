@@ -1,4 +1,5 @@
 import {extractLinkedAlbumKeysFromYearlyListHtml, isSuggestedLinkAlreadyPresent, yearlyAlbumsUnlinked} from "app/yearlyalbums/query/unlinkedfromlist";
+import {extractAlbumEntriesFromYearlyListHtml} from "app/yearlyalbums/listparser";
 import {getHtml, isMissingArticlePage} from "app/clients/wikipedia";
 import {db} from "app/repositories/db";
 
@@ -14,6 +15,28 @@ jest.mock("app/repositories/discographydeadlinks/discographydeadlinks", () => ({
 }));
 
 describe("yearly.albums.unlinked duplicate suppression", () => {
+    it("keeps a linked album when its artist links to a section of another article", () => {
+        const url = "https://en.wikipedia.org/wiki/List_of_2025_albums";
+        const html = `
+            <table class="wikitable plainrowheaders">
+                <tr><th>Release date</th><th>Artist</th><th>Album</th><th>Genre</th><th>Label</th><th>Ref.</th></tr>
+                <tr><th scope="row">February<br>14</th>
+                    <td><a href="https://en.wikipedia.org/wiki/Jane_Remover#Venturing">Venturing</a></td>
+                    <td><i><a href="https://en.wikipedia.org/wiki/Ghostholding">Ghostholding</a></i></td>
+                    <td></td><td></td><td></td></tr>
+            </table>`;
+        const entries = extractAlbumEntriesFromYearlyListHtml(url, html);
+        expect(entries).toEqual([expect.objectContaining({
+            albumName: "Ghostholding",
+            albumWikilink: "https://en.wikipedia.org/wiki/Ghostholding",
+            artistWikilink: "",
+        })]);
+        expect(isSuggestedLinkAlreadyPresent(
+            "https://en.wikipedia.org/wiki/Ghostholding",
+            extractLinkedAlbumKeysFromYearlyListHtml(url, html),
+        )).toBe(true);
+    });
+
     it("skips a release suggestion when that album is already linked elsewhere on the yearly page", () => {
         const html = `
             <table class="wikitable plainrowheaders">

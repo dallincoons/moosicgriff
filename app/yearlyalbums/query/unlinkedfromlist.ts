@@ -204,8 +204,9 @@ export function extractLinkedAlbumKeysFromYearlyListHtml(sourcePageUrl: string, 
 }
 
 function isNamespaceOrFragmentLink(href: string): boolean {
-    return !href || href.includes("#") || !/^\/?wiki\//i.test(href)
-        || /^\/?wiki\/(?:Category|File|Image|Help|Template|Wikipedia|Portal|Special):/i.test(href);
+    const normalized = normalizeWikipediaArticleHref(href);
+    return !normalized || normalized.includes("#")
+        || /^https:\/\/en\.wikipedia\.org\/wiki\/(?:Category|File|Image|Help|Template|Wikipedia|Portal|Special):/i.test(normalized);
 }
 
 function buildUnlinkedSourcePages(year: number): string[] {

@@ -10,8 +10,8 @@ network and publish no ports.
   is determined in America/Denver and advances automatically each January.
 - `historical-years` rotates from 2027 down to 1950, running one
   `yearly.albums.missing <year> full` command every six hours, measured from
-  the previous start. After 1950, it returns to the later of 2027 and the
-  current year. It can run
+  the previous start. After 1950, it returns to 2027 and starts the same
+  descending sequence again. It can run
   alongside `current-year`; the shared per-year lock prevents duplicate runs
   of the same year at once.
 
@@ -42,8 +42,7 @@ schedule also restarts the sequence at 2027. State in
 deadline across restarts. An interrupted run or a busy year lock retries the
 same year. Other failures are logged and the next year runs at the next
 six-hour slot. If a run exceeds six hours, the next year starts once it
-finishes. New calendar years join automatically when the rotation reaches the
-end of its range. The separate current-year lane continues to refresh the
+finishes. The rotation always covers 2027 through 1950. The separate current-year lane continues to refresh the
 current year every 12 hours.
 
 To use the previous one-time historical queue instead, remove

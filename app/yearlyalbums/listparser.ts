@@ -107,13 +107,9 @@ export function extractAlbumEntriesFromYearlyListHtml(sourcePageUrl: string, htm
                 decrementRowspanArtist();
                 return;
             }
-            if (artistHref && isSkippableWikipediaHref(artistHref)) {
-                decrementRowspanArtist();
-                return;
-            }
-
             entries.push({
-                artistWikilink: artistHref ? normalizeWikipediaArticleHref(artistHref) : "",
+                artistWikilink: artistHref && !isSkippableWikipediaHref(artistHref)
+                    ? normalizeWikipediaArticleHref(artistHref) : "",
                 albumWikilink: normalizeWikipediaArticleHref(albumHref),
                 albumName: normalizeCellText(albumCell.text()),
                 genre: normalizeCellText(genreCell.text()),

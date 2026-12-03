@@ -46,7 +46,7 @@ function plan(lane, state, settings, now, timezone) {
     return null;
   }
   if (settings.rotation_start_year !== undefined) {
-    const first = Math.max(settings.rotation_start_year, currentYear);
+    const first = settings.rotation_start_year;
     const rotation = state.rotation || {};
     if (rotation.running) return { year: rotation.year, rotation: true };
     if (rotation.direction !== 'descending' || rotation.start_year !== settings.rotation_start_year) {

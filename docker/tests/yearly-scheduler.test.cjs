@@ -70,6 +70,9 @@ test('six-hour rotation descends from 2027 to 1950 and wraps', async t => {
   assert.equal(plan('historical', restored, settings, date(+start + ROTATION_INTERVAL_MS - 1), timezone), null);
   assert.deepEqual(plan('historical', restored, settings, date(+start + ROTATION_INTERVAL_MS), timezone), { year: 2026, rotation: true });
   assert.deepEqual(plan('historical', { rotation: { year: 1950, direction: 'descending', start_year: 2027 } }, settings, start, timezone), { year: 2027, rotation: true });
+  assert.deepEqual(plan('historical', { rotation: { year: 1950, direction: 'descending', start_year: 2027 } }, settings,
+    date('2028-01-01T08:00:00Z'), timezone), { year: 2027, rotation: true });
+  assert.deepEqual(plan('historical', {}, settings, date('2028-01-01T08:00:00Z'), timezone), { year: 2027, rotation: true });
   assert.deepEqual(plan('historical', { rotation: { year: 1951, direction: 'descending', start_year: 2027 } }, settings, start, timezone), { year: 1950, rotation: true });
   assert.deepEqual(plan('historical', { rotation: { year: 2028, direction: 'descending', start_year: 2027 } }, settings,
     date('2028-01-01T08:00:00Z'), timezone), { year: 2027, rotation: true });
